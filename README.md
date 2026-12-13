@@ -150,6 +150,8 @@ is added.
 
 Order matters only in that `poll_write` should be drained after anything that could have produced output —
 `handle_read`, `handle_timeout`, `handle_write`, and the negotiation calls all queue packets rather than sending them.
+`poll_event` and `poll_read` can queue packets too; while any are waiting, `poll_timeout` returns a deadline that has
+already passed, so a loop that sleeps until it goes round again first.
 
 [`sansio::Protocol`]: https://docs.rs/sansio/latest/sansio/trait.Protocol.html
 

@@ -84,6 +84,20 @@ impl<'a> DtlsHandler<'a> {
         Ok(())
     }
 
+    /// Moves the packets the endpoint has queued to this handler's writes.
+    fn queue_transmits(&mut self) {
+        let Some(dtls_endpoint) = self.ctx.dtls_transport.dtls_endpoint.as_mut() else {
+            return;
+        };
+        while let Some(transmit) = dtls_endpoint.poll_transmit() {
+            self.ctx.write_outs.push_back(TaggedRTCMessageInternal {
+                now: transmit.now,
+                transport: transmit.transport,
+                message: RTCMessageInternal::Dtls(DTLSMessage::Raw(transmit.message)),
+            });
+        }
+    }
+
     pub(crate) fn new(ctx: &'a mut DtlsHandlerContext, stats: &'a mut RTCStatsAccumulator) -> Self {
         DtlsHandler { ctx, stats }
     }
@@ -396,6 +410,9 @@ impl<'a>
                         dtls_handshake_config,
                         None,
                     )?;
+                    // The ClientHello is queued now; left in the endpoint, it would wait for
+                    // the first retransmission.
+                    self.queue_transmits();
                 };
             }
         } else {
@@ -417,13 +434,7 @@ impl<'a>
         for remote in remotes {
             dtls_endpoint.handle_timeout(remote, now)?;
         }
-        while let Some(transmit) = dtls_endpoint.poll_transmit() {
-            self.ctx.write_outs.push_back(TaggedRTCMessageInternal {
-                now: transmit.now,
-                transport: transmit.transport,
-                message: RTCMessageInternal::Dtls(DTLSMessage::Raw(transmit.message)),
-            });
-        }
+        self.queue_transmits();
 
         Ok(())
     }

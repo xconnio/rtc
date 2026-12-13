@@ -513,6 +513,13 @@ impl sansio::Protocol<TaggedBytesMut, TaggedRTCMessage, TaggedRTCEvent> for RTCP
     }
 
     fn poll_timeout(&mut self) -> Option<Instant> {
+        // Handlers queue packets while `poll_event` and `poll_read` run, like the SCTP INIT
+        // once DTLS completes. A loop that drained `poll_write` before those calls sleeps until
+        // this deadline, so packets still waiting must make it due.
+        self.flush_writes();
+        if !self.pipeline_context.write_outs.is_empty() {
+            return Some(self.pipeline_context.now);
+        }
         let mut eto: Option<Instant> = None;
         for_each_handler!(forward: process_handler!(self, handler, {
             if let Some(next) = handler.poll_timeout() {
